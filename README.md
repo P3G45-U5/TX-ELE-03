@@ -33,7 +33,7 @@ python web/verify_port.py           # proves the JS port matches the Python engi
 - Fail-safe: chargers drop to a pre-set rate sized to the headroom at the building's worst moment
 - Credits applied against the capped urgency price: `price_matrix` + billing block in `simulate.py`
 
-## Limits (be upfront in the pitch)
+## Limits 
 - All tariffs, credits, fleet mix, load shapes and transformer sizes are illustrative, not OERC/TPCODL values or measured data.
 - Building load is assumed known in advance (forecast = actual). Future EV arrivals are not forecast.
 - Optimiser is a SciPy LP, not CVXPY; the model is the same. `app.py` was run here only against stub UI modules, not a real Streamlit server.
