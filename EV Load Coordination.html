@@ -1,0 +1,749 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>EV Load Coordination</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout concept: a control-room console. Settings rail on the left, the transformer-load chart as the
+   hero, details and the comparison table below. Neutrals lean cool (switchgear grey-blue). */
+:root {
+  --bg: #f3f5f8; --surface: #ffffff; --ink: #14202b; --ink2: #5a6773; --line: #e3e8ed; --line2: #c9d1d9;
+  --accent: #1d4f7c; --accent-ink: #ffffff; --chip: #eaeff4;
+  --good: #006c10; --bad: #c42b2c; --band-peak: rgba(242,166,0,.16); --band-out: rgba(196,43,44,.10);
+  --s0: #f47230; --s1: #257de0; --s2: #00b894; --s3: #f2a600; --s4: #ee7fac;
+  --building: #d5dce3; --shadow: 0 1px 2px rgba(20,32,43,.06), 0 4px 14px rgba(20,32,43,.05);
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0b0d10; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #303030; --line2: #474747;
+  --accent: #6aabf1; --accent-ink: #0b0d10; --chip: #262a2e; --good: #53c556; --bad: #f0686a;
+  --band-peak: rgba(242,166,0,.14); --band-out: rgba(240,104,106,.14);
+  --s0: #e76624; --s1: #338ced; --s2: #00a888; --s3: #d28e05; --s4: #e24d8b; --building: #3a4047;
+  --shadow: none; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0b0d10; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --line: #303030; --line2: #474747;
+  --accent: #6aabf1; --accent-ink: #0b0d10; --chip: #262a2e; --good: #53c556; --bad: #f0686a;
+  --band-peak: rgba(242,166,0,.14); --band-out: rgba(240,104,106,.14);
+  --s0: #e76624; --s1: #338ced; --s2: #00a888; --s3: #d28e05; --s4: #e24d8b; --building: #3a4047;
+  --shadow: none; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 14px; line-height: 1.45;
+  padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--font-head); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.wrap { max-width: 1280px; margin: 0 auto; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; margin-bottom: 16px; }
+h1 { font-size: 26px; font-weight: 700; }
+.sub { color: var(--ink2); max-width: 70ch; }
+.grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+aside.panel { padding: 14px 16px 16px; position: sticky; top: 12px; }
+@media (max-width: 900px) { aside.panel { position: static; } }
+.label-cap { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink2); font-weight: 600; }
+select, button, input { font: inherit; color: inherit; }
+select { width: 100%; padding: 7px 8px; background: var(--surface); border: 1px solid var(--line2); border-radius: 6px; }
+.ctl { display: grid; gap: 2px; margin-top: 11px; }
+.ctl .row { display: flex; justify-content: space-between; gap: 8px; }
+.ctl output { font-variant-numeric: tabular-nums; font-weight: 600; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
+fieldset { border: 0; padding: 0; margin: 16px 0 0; }
+legend { padding: 0; margin-bottom: 0; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 11px; }
+.btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px; padding: 8px 12px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 14px; }
+.btn.ghost { background: var(--chip); color: var(--ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { display: grid; gap: 16px; min-width: 0; }
+.card { padding: 16px; min-width: 0; }
+.card h2 { font-size: 17px; font-weight: 600; }
+.card .hint { color: var(--ink2); margin: 2px 0 10px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.tab { border: 1px solid var(--line2); background: var(--surface); border-radius: 999px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.tab[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 700px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi .v { font-family: var(--font-head); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .d { font-size: 12.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.kpi .d b { font-weight: 600; }
+.good { color: var(--good); } .bad { color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 8px; }
+.legend button { background: none; border: 0; padding: 2px 0; display: inline-flex; gap: 7px; align-items: center; cursor: pointer; color: var(--ink); }
+.legend button[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+.chart { position: relative; width: 100%; touch-action: pan-y; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--font-body); font-size: 11px; fill: var(--ink2); font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.14); font-size: 12px; min-width: 170px; z-index: 5; }
+.tip .t { font-weight: 600; margin-bottom: 4px; }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; font-variant-numeric: tabular-nums; }
+.tip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; min-width: 700px; }
+th, td { padding: 8px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+td { white-space: nowrap; }
+th { vertical-align: bottom; line-height: 1.25; }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); font-weight: 600; }
+tr.sel td { background: var(--chip); }
+td .dot { margin-right: 8px; }
+.two table td:first-child { white-space: normal; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 700px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.note { color: var(--ink2); font-size: 12.5px; max-width: 95ch; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--chip); }
+@media (prefers-reduced-motion: no-preference) { .kpi .v { transition: color .2s; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>EV Load Coordination</h1>
+      <div class="sub" id="siteLine"></div>
+    </div>
+    <span class="pill">Team OOPFS prototype</span>
+  </header>
+
+  <div class="grid">
+    <aside class="panel" aria-label="Scenario settings">
+      <div class="label-cap">Scenario</div>
+      <div class="ctl"><label for="preset">Site</label><select id="preset"></select></div>
+      <div id="sliders"></div>
+      <fieldset>
+        <legend class="label-cap">Resilience</legend>
+        <label class="check" for="outage"><input type="checkbox" id="outage"> Controller / internet outage</label>
+        <div class="ctl"><label for="outWin">Outage window</label>
+          <select id="outWin"><option value="19,20.5">19:00 to 20:30</option><option value="18,22">18:00 to 22:00</option><option value="20,23">20:00 to 23:00</option></select></div>
+      </fieldset>
+      <button class="btn" id="shuffle" type="button">New random fleet</button>
+      <button class="btn ghost" id="reset" type="button">Reset to preset</button>
+      <p class="note" id="runInfo" style="margin:12px 0 0"></p>
+    </aside>
+
+    <main>
+      <section class="panel card" aria-labelledby="h-kpi">
+        <h2 id="h-kpi">What the controller changes</h2>
+        <div class="hint">Pick a strategy to compare against doing nothing. The 6 to 10 PM rush is the shaded band in the charts.</div>
+        <div class="tabs" id="inspectTabs" role="group" aria-label="Strategy to inspect"></div>
+        <div class="kpis" id="kpis"></div>
+      </section>
+
+      <section class="panel card" aria-labelledby="h-load">
+        <h2 id="h-load">Transformer load over 24 hours</h2>
+        <div class="hint">Total power through the transformer. Click a legend entry to hide or show a strategy.</div>
+        <div class="legend" id="legend"></div>
+        <div class="chart" id="chartLoad" role="img" aria-label="Line chart of transformer load for five charging strategies against the safe limit and the rating"></div>
+      </section>
+
+      <section class="panel card" aria-labelledby="h-in">
+        <h2 id="h-in">Inside <span id="inName"></span></h2>
+        <div class="hint">Where the power comes from and goes. EV charging is stacked on the building load, and the supply line is what the battery and V2B cars give back.</div>
+        <div class="chart" id="chartIn" role="img" aria-label="Stacked area chart of building load and EV charging with battery and V2B supply"></div>
+        <div class="two" id="driverBox" style="margin-top:14px"></div>
+      </section>
+
+      <section class="panel card" aria-labelledby="h-tab">
+        <h2 id="h-tab">Side-by-side results</h2>
+        <div class="hint">Same building, same cars, five ways of charging them.</div>
+        <div class="scroll"><table id="tbl"></table></div>
+        <p class="note" style="margin:12px 0 0">Equal-split is what a plain load balancer does. Fast drivers pay for speed and are served first. Flexible drivers wait for cheap valleys but always finish before they leave. Tariffs, credits, fleet mix and load shapes are illustrative placeholders, not OERC or TPCODL values.</p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+/* EV charging load coordination engine: JavaScript port of the Python engine (ev_coord/).
+ * Uses the water-filling valley-fill solver. Verified against Python (see web/verify_port.py). */
+(function (root) {
+  "use strict";
+
+  const STRATEGIES = [
+    { key: "uncontrolled", label: "Uncontrolled", controller: "none", storage: false, v2b: false, pricing: false },
+    { key: "load_balancing", label: "Equal-split load balancing", controller: "equal", storage: false, v2b: false, pricing: false },
+    { key: "phase1", label: "Phase 1: urgency + valley-fill", controller: "dynamic", storage: false, v2b: false, pricing: true },
+    { key: "phase2", label: "Phase 2: + solar & battery", controller: "dynamic", storage: true, v2b: false, pricing: true },
+    { key: "phase3", label: "Phase 3: + V2B", controller: "dynamic", storage: true, v2b: true, pricing: true },
+  ];
+
+  const DEFAULTS = {
+    transformer_kva: 500, power_factor: 0.95, safe_frac: 0.85, trip_frac: 1.0, base_peak_kw: 380, profile: "apartment",
+    start_hour: 12, horizon_h: 24, dt_h: 0.25, peak_start: 18, peak_end: 22,
+    n_evs: 70, fast_share: 0.35, v2b_share: 0.30, scooter_share: 0.25,
+    arrival_mean: 19, arrival_sd: 1.2, arrival_min: 16.5, arrival_max: 22.5,
+    depart_mean: 31.5, depart_sd: 1.0, depart_min: 29, depart_max: 36, target_soc: 0.9,
+    pv_kwp: 60, battery_kwh: 120, battery_kw: 60, battery_eff: 0.92, battery_init_soc: 0.35, battery_min_soc: 0.10,
+    urgent_slack_h: 1.0, eco_soc: 0.6, eta_charge: 0.92, v2b_max_kw: 5, v2b_min_soc: 0.25, v2b_eff: 0.9,
+    replan_every: 4, failsafe_window: null,
+    tariff_base: 6, peak_mult: 1.5, night_mult: 0.8, solar_mult: 0.9, fast_premium: 0.25, price_cap_mult: 1.8,
+    shift_credit: 1.5, solar_credit: 0.5, v2b_rate: 9, seed: 7,
+  };
+  const PRESETS = {
+    "Apartment complex": {},
+    "IT park campus": {
+      transformer_kva: 1000, base_peak_kw: 640, profile: "itpark", n_evs: 90, pv_kwp: 150, battery_kwh: 300, battery_kw: 150,
+      arrival_mean: 15.5, arrival_sd: 1.3, arrival_min: 13, arrival_max: 18.5,
+      depart_mean: 25, depart_sd: 1.5, depart_min: 22, depart_max: 28, fast_share: 0.30, v2b_share: 0.25, scooter_share: 0.15,
+    },
+  };
+
+  function makeConfig(preset, overrides) {
+    const c = Object.assign({}, DEFAULTS, PRESETS[preset] || {}, overrides || {});
+    c.rated_kw = c.transformer_kva * c.power_factor;
+    c.safe_kw = c.rated_kw * c.safe_frac;
+    c.trip_kw = c.rated_kw * c.trip_frac;
+    c.T = Math.round(c.horizon_h / c.dt_h);
+    c.hours = []; c.hod = [];
+    for (let i = 0; i < c.T; i++) { const h = c.start_hour + i * c.dt_h; c.hours.push(h); c.hod.push(((h % 24) + 24) % 24); }
+    c.pk = c.hod.map((h) => h >= c.peak_start && h < c.peak_end);
+    return c;
+  }
+
+  // ---------------------------------------------------------------- random + profiles
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rng, mu, sd) {
+    const u = 1 - rng(), v = rng();
+    return mu + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  const clip = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  function bump(h, mu, sd) { let d = Math.abs(h - mu); d = Math.min(d, 24 - d); return Math.exp(-0.5 * (d / sd) ** 2); }
+  function smoothNoise(rng, n, scale, rho) {
+    const x = new Array(n).fill(0);
+    for (let i = 1; i < n; i++) x[i] = rho * x[i - 1] + normal(rng, 0, scale);
+    return x;
+  }
+  function baseProfile(c) {
+    const rng = mulberry32(c.seed * 7919 + 1), nz = smoothNoise(rng, c.T, 0.012, 0.9);
+    const s = c.hod.map((h, i) => {
+      const shape = c.profile === "itpark"
+        ? 0.30 + 0.45 * bump(h, 12.5, 3.0) + 0.70 * bump(h, 17.5, 2.2)
+        : 0.35 + 0.30 * bump(h, 8.0, 1.5) + 0.12 * bump(h, 13.0, 2.5) + 1.0 * bump(h, 20.5, 1.9);
+      return shape * (1 + nz[i]);
+    });
+    const mx = Math.max(...s);
+    return s.map((v) => (v * c.base_peak_kw) / mx);
+  }
+  function solarProfile(c) {
+    if (c.pv_kwp <= 0) return new Array(c.T).fill(0);
+    const rng = mulberry32(c.seed * 104729 + 11), nz = smoothNoise(rng, c.T, 0.03, 0.95);
+    return c.hod.map((h, i) => {
+      const sun = Math.pow(Math.max(0, Math.sin((Math.PI * (h - 6)) / 12.25)), 1.2);
+      return c.pv_kwp * 0.8 * sun * clip(0.88 + nz[i], 0.6, 1.0);
+    });
+  }
+  function todPrice(c) {
+    return c.hod.map((h) => {
+      let p = c.tariff_base;
+      if (h >= 22 || h < 6) p = c.tariff_base * c.night_mult;
+      if (h >= 10 && h < 16) p = c.tariff_base * c.solar_mult;
+      if (h >= c.peak_start && h < c.peak_end) p = c.tariff_base * c.peak_mult;
+      return p;
+    });
+  }
+  function generateFleet(c) {
+    const rng = mulberry32(c.seed * 31337 + 5), n = c.n_evs;
+    const F = { n, cap: [], pmax: [], arr: [], dep: [], soc0: [], target: [], fast: [], v2b: [], scooter: [] };
+    for (let i = 0; i < n; i++) {
+      const scooter = rng() < c.scooter_share;
+      const cap = scooter ? clip(normal(rng, 3.2, 0.5), 2.2, 4.5) : clip(normal(rng, 32, 6), 20, 45);
+      const pmax = scooter ? 1.0 : rng() < 0.6 ? 7.4 : 3.3;
+      const arrH = clip(normal(rng, c.arrival_mean, c.arrival_sd), c.arrival_min, c.arrival_max);
+      let depH = clip(normal(rng, c.depart_mean, c.depart_sd), c.depart_min, c.depart_max);
+      const target = c.target_soc;
+      const soc0 = Math.min(clip(normal(rng, 0.35, 0.15), 0.08, 0.70), target - 0.10);
+      const minDwell = ((target - soc0) * cap) / (pmax * c.eta_charge) + 0.75;
+      depH = Math.max(depH, arrH + Math.max(4, minDwell));
+      const fast = rng() < c.fast_share;
+      const v2b = !scooter && !fast && rng() < c.v2b_share;
+      const arr = clip(Math.ceil((arrH - c.start_hour) / c.dt_h), 0, c.T - 1);
+      const dep = clip(Math.floor((depH - c.start_hour) / c.dt_h), arr + 1, c.T);
+      F.cap.push(cap); F.pmax.push(pmax); F.arr.push(arr); F.dep.push(dep); F.soc0.push(soc0);
+      F.target.push(target); F.fast.push(fast); F.v2b.push(v2b); F.scooter.push(scooter);
+    }
+    return F;
+  }
+  function makeScenario(c) {
+    return { base: baseProfile(c), solar: solarProfile(c), tod: todPrice(c), fleet: generateFleet(c) };
+  }
+
+  // ---------------------------------------------------------------- controller blocks
+  function proportionalShare(total, caps, weights) {
+    const n = caps.length, out = new Array(n).fill(0);
+    if (n === 0 || total <= 0) return out;
+    const cp = caps.map((x) => Math.max(0, x));
+    const free = cp.map((x) => x > 1e-12);
+    let rem = total;
+    while (free.some(Boolean) && rem > 1e-9) {
+      let wsum = 0;
+      for (let i = 0; i < n; i++) if (free[i]) wsum += weights[i];
+      if (wsum <= 0) break;
+      const share = weights.map((w, i) => (free[i] ? (rem * w) / wsum : 0));
+      const over = [];
+      for (let i = 0; i < n; i++) if (free[i] && share[i] >= cp[i] - out[i] - 1e-12) over.push(i);
+      if (!over.length) { for (let i = 0; i < n; i++) out[i] += share[i]; break; }
+      for (const i of over) { rem -= cp[i] - out[i]; out[i] = cp[i]; free[i] = false; }
+    }
+    return out.map((v, i) => Math.min(v, cp[i]));
+  }
+  function urgencyScores(need, hl, pmax, fast, urgent, dt) {
+    return need.map((nd, i) => {
+      const ratio = clip(nd / Math.max(hl[i], dt) / pmax[i], 0.05, 3.0);
+      return (fast[i] ? 2.0 : urgent[i] ? 1.5 : 1.0) * ratio;
+    });
+  }
+  function edfFill(level, b, need, pmax, d, dt, order) {
+    const K = b.length, m = need.length;
+    const plan = Array.from({ length: m }, () => new Float64Array(K));
+    const rem = need.slice();
+    for (let k = 0; k < K; k++) {
+      let avail = Math.max(0, level - b[k]);
+      if (avail <= 1e-9) continue;
+      let any = false, allDone = true;
+      for (const i of order) { if (k < d[i]) allDone = false; }
+      for (const i of order) {
+        if (k >= d[i] || rem[i] <= 1e-9) continue;
+        any = true;
+        const p = Math.max(0, Math.min(pmax[i], rem[i] / dt, avail));
+        plan[i][k] = p; rem[i] -= p * dt; avail -= p;
+      }
+      if (!any && allDone) break;
+    }
+    return { plan, rem };
+  }
+  function valleyFill(b, need, pmax, d0, dt) {
+    const m = need.length, K = b.length;
+    if (m === 0) return [];
+    const d = d0.map((x) => Math.min(x, K));
+    const order = d.map((_, i) => i).sort((i, j) => d[i] - d[j] || i - j);
+    let lo = Math.min(...b), hi = Math.max(...b) + pmax.reduce((s, x) => s + x, 0);
+    let best = edfFill(hi, b, need, pmax, d, dt, order).plan;
+    for (let it = 0; it < 26; it++) {
+      const mid = 0.5 * (lo + hi);
+      const r = edfFill(mid, b, need, pmax, d, dt, order);
+      if (Math.max(...r.rem) <= 1e-6) { hi = mid; best = r.plan; } else lo = mid;
+      if (hi - lo < 0.05) break;
+    }
+    return best;
+  }
+  function priorityForecast(K, need, pmax, d, dt) {
+    const out = new Float64Array(K);
+    for (let j = 0; j < need.length; j++) {
+      const full = need[j] / (pmax[j] * dt), end = Math.min(d[j], K);
+      const kf = Math.min(Math.floor(full), end);
+      for (let k = 0; k < kf; k++) out[k] += pmax[j];
+      if (kf < end) out[kf] += pmax[j] * (full - Math.floor(full));
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- simulation
+  function priceMatrixCol(c, fast, pricing) {  // per-EV max price multiplier handled per slot below
+    return fast && pricing ? 1 + c.fast_premium : 1;
+  }
+
+  function simulate(c, key, sc) {
+    const spec = STRATEGIES.find((s) => s.key === key);
+    const f = sc.fleet, base = sc.base, T = c.T, dt = c.dt_h, n = f.n, eta = c.eta_charge, pk = c.pk;
+    const solar = spec.storage ? sc.solar : new Array(T).fill(0);
+    const e = f.cap.map((x, i) => x * f.soc0[i]);
+    const eTgt = f.cap.map((x, i) => x * f.target[i]);
+    const evP = Array.from({ length: T }, () => new Float64Array(n));
+    const v2bP = Array.from({ length: T }, () => new Float64Array(n));
+    const battDis = new Float64Array(T), battChg = new Float64Array(T), battSoc = new Float64Array(T);
+    let battE = spec.storage ? c.battery_kwh * c.battery_init_soc : 0;
+    const battMin = c.battery_kwh * c.battery_min_soc;
+    const routeKwh = Array.from({ length: n }, () => [0, 0, 0]);
+    const doneAt = new Array(n).fill(-1);
+    const offline = new Array(T).fill(false);
+    if (c.failsafe_window && spec.controller !== "none") {
+      for (let t = 0; t < T; t++) offline[t] = c.hod[t] >= c.failsafe_window[0] && c.hod[t] < c.failsafe_window[1];
+    }
+    const failsafeKw = Math.max(0, (c.safe_kw - Math.max(...base)) / Math.max(1, n));
+    const plan = Array.from({ length: n }, () => new Float64Array(T));
+    let lastPlanT = -99, lastSet = null, dirty = true;
+    const grid = new Float64Array(T);
+
+    for (let t = 0; t < T; t++) {
+      const netBase = base[t] - solar[t];
+      const need = new Array(n), hl = new Array(n), plugged = new Array(n);
+      const active = [];
+      for (let i = 0; i < n; i++) {
+        plugged[i] = f.arr[i] <= t && t < f.dep[i];
+        need[i] = Math.max(0, eTgt[i] - e[i]) / eta;
+        hl[i] = (f.dep[i] - t) * dt;
+        if (plugged[i] && need[i] > 1e-6) active.push(i);
+      }
+      let grants = new Array(n).fill(0);
+      const v2bKw = new Array(n).fill(0);
+      let bd = 0;
+      const route = new Array(n).fill(-1);
+
+      if (active.length) {
+        const capI = f.pmax.map((p, i) => Math.min(p, need[i] / dt));
+        if (offline[t]) {
+          for (const i of active) grants[i] = Math.min(capI[i], failsafeKw);
+          dirty = true;
+        } else if (spec.controller === "none") {
+          for (const i of active) grants[i] = capI[i];
+        } else if (spec.controller === "equal") {
+          const H = Math.max(0, c.safe_kw - base[t]);
+          const g = proportionalShare(H, active.map((i) => capI[i]), active.map(() => 1));
+          active.forEach((i, j) => (grants[i] = g[j]));
+        } else {
+          const urgentAll = f.pmax.map((p, i) => f.fast[i] || hl[i] - need[i] / p < c.urgent_slack_h);
+          const prio = active.filter((i) => urgentAll[i]);
+          const flex = active.filter((i) => !urgentAll[i]);
+          const socNow = e.map((x, i) => x / f.cap[i]);
+          const eco = spec.storage ? flex.filter((i) => socNow[i] >= c.eco_soc) : [];
+          prio.forEach((i) => (route[i] = 0)); flex.forEach((i) => (route[i] = 2)); eco.forEach((i) => (route[i] = 1));
+
+          const key = flex.join(",") + "|" + prio.join(",");
+          if (flex.length && (t === 0 || dirty || key !== lastSet || t - lastPlanT >= c.replan_every)) {
+            const K = T - t;
+            const pf = priorityForecast(K, prio.map((i) => need[i]), prio.map((i) => f.pmax[i]), prio.map((i) => f.dep[i] - t), dt);
+            const bg = new Array(K);
+            for (let k = 0; k < K; k++) bg[k] = base[t + k] - solar[t + k] + pf[k];
+            const P = valleyFill(bg, flex.map((i) => need[i]), flex.map((i) => f.pmax[i]),
+              flex.map((i) => Math.max(1, f.dep[i] - t)), dt);
+            flex.forEach((i, j) => { plan[i].fill(0, t); for (let k = 0; k < K; k++) plan[i][t + k] = P[j][k]; });
+            lastPlanT = t; lastSet = key; dirty = false;
+          }
+
+          const req = new Array(n).fill(0);
+          for (const i of prio) req[i] = capI[i];
+          for (const i of flex) req[i] = Math.min(plan[i][t], capI[i]);
+          const surplus = Math.max(0, solar[t] - base[t]);
+          if (eco.length && surplus > 0) for (const i of eco) req[i] = Math.max(req[i], Math.min(capI[i], surplus / eco.length));
+          const H0 = Math.max(0, c.safe_kw - netBase);
+          let reqSum = req.reduce((s, x) => s + x, 0);
+          let shortfall = Math.max(0, reqSum - H0);
+
+          if (spec.storage && shortfall > 0 && battE > battMin) {
+            const avail = ((battE - battMin) * c.battery_eff) / dt;
+            bd = Math.min(shortfall, c.battery_kw, avail);
+            shortfall -= bd;
+          }
+          if (spec.v2b && pk[t] && shortfall > 0) {
+            const cand = [];
+            for (let i = 0; i < n; i++) {
+              if (!(plugged[i] && f.v2b[i] && !(urgentAll[i] && need[i] > 1e-6))) continue;
+              const pdis = Math.min(c.v2b_max_kw, f.pmax[i]);
+              const after = e[i] - (pdis * dt) / c.v2b_eff;
+              const recover = Math.max(0, eTgt[i] - after) / eta;
+              if (after >= f.cap[i] * c.v2b_min_soc && hl[i] > dt && recover <= 0.8 * f.pmax[i] * (hl[i] - dt)) cand.push(i);
+            }
+            cand.sort((a, b2) => socNow[b2] - socNow[a]);
+            for (const i of cand) {
+              if (shortfall <= 0) break;
+              const dK = Math.min(Math.min(c.v2b_max_kw, f.pmax[i]), shortfall);
+              v2bKw[i] = dK; shortfall -= dK + req[i]; req[i] = 0;
+            }
+          }
+          const H = H0 + bd + v2bKw.reduce((s, x) => s + x, 0);
+          reqSum = req.reduce((s, x) => s + x, 0);
+          if (reqSum <= H + 1e-9) grants = req;
+          else {
+            const ids = []; for (let i = 0; i < n; i++) if (req[i] > 0) ids.push(i);
+            const sc2 = urgencyScores(ids.map((i) => need[i]), ids.map((i) => hl[i]), ids.map((i) => f.pmax[i]),
+              ids.map((i) => f.fast[i]), ids.map((i) => urgentAll[i]), dt);
+            const g = proportionalShare(H, ids.map((i) => req[i]), sc2);
+            ids.forEach((i, j) => (grants[i] = g[j]));
+          }
+          if (flex.length && t - lastPlanT >= 2) {
+            for (const i of flex) { const short = plan[i][t] - grants[i]; if (short > Math.max(0.05, 0.05 * plan[i][t])) { dirty = true; break; } }
+          }
+        }
+      }
+
+      const gSum = grants.reduce((s, x) => s + x, 0), vSum = v2bKw.reduce((s, x) => s + x, 0);
+      let bc = 0;
+      if (spec.storage && !offline[t] && bd === 0) {
+        const headroomLeft = Math.max(0, c.safe_kw - netBase - gSum + vSum);
+        const room = (c.battery_kwh - battE) / (c.battery_eff * dt);
+        bc = Math.min(solar[t], c.battery_kw, Math.max(0, room), headroomLeft);
+      }
+      battE += bc * dt * c.battery_eff - (bd * dt) / c.battery_eff;
+      battDis[t] = bd; battChg[t] = bc; battSoc[t] = spec.storage && c.battery_kwh > 0 ? battE / c.battery_kwh : 0;
+      for (let i = 0; i < n; i++) {
+        e[i] = e[i] + grants[i] * dt * eta - (v2bKw[i] * dt) / c.v2b_eff;
+        evP[t][i] = grants[i]; v2bP[t][i] = v2bKw[i];
+        if (route[i] >= 0) routeKwh[i][route[i]] += grants[i] * dt;
+        if (doneAt[i] < 0 && e[i] >= eTgt[i] - 1e-6 && f.arr[i] <= t) doneAt[i] = t + 1;
+      }
+      grid[t] = base[t] - solar[t] + gSum - vSum - bd + bc;
+    }
+
+    // billing
+    const cap = c.price_cap_mult * c.tariff_base;
+    const billFlat = new Array(n).fill(0), billNet = new Array(n).fill(0), credits = new Array(n).fill(0), v2bPay = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      const tier = f.fast[i] && spec.pricing ? 1 + c.fast_premium : 1;
+      let flat = 0, paid = 0, shifted = 0, absorbed = 0, v2bk = 0;
+      const inPk = pk.slice(f.arr[i], f.dep[i]).some(Boolean);
+      for (let t = 0; t < T; t++) {
+        const kwh = evP[t][i] * dt;
+        flat += kwh * sc.tod[t];
+        paid += kwh * Math.min(sc.tod[t] * tier, cap);
+        if (!pk[t]) shifted += kwh;
+        if (solar[t] > base[t]) absorbed += kwh;
+        v2bk += v2bP[t][i] * dt;
+      }
+      billFlat[i] = flat;
+      if (spec.pricing) {
+        const flexible = !f.fast[i];
+        credits[i] = c.shift_credit * (flexible && inPk ? shifted : 0) + c.solar_credit * (flexible ? absorbed : 0);
+        v2bPay[i] = c.v2b_rate * v2bk;
+      }
+      billNet[i] = paid - credits[i] - v2bPay[i];
+    }
+    const hoursToFull = doneAt.map((d, i) => (d >= 0 ? (d - f.arr[i]) * dt : NaN));
+    const res = { spec, grid, evP, v2bP, battDis, battChg, battSoc, solar, base, eFinal: e, routeKwh, offline, billFlat, billNet, credits, v2bPay, hoursToFull, fleet: f };
+    res.metrics = computeMetrics(c, res);
+    return res;
+  }
+
+  function computeMetrics(c, r) {
+    const f = r.fleet, dt = c.dt_h, g = r.grid, T = c.T;
+    let overSafe = 0, hOverSafe = 0, hOverRated = 0, trips = 0, prev = false, peak = 0, evE = 0, pkE = 0, v2bE = 0, solE = 0;
+    for (let t = 0; t < T; t++) {
+      peak = Math.max(peak, g[t]);
+      if (g[t] > c.safe_kw + 1e-6) hOverSafe += dt;
+      if (g[t] > c.rated_kw + 1e-6) hOverRated += dt;
+      overSafe += Math.max(0, g[t] - c.safe_kw) * dt;
+      const above = g[t] > c.trip_kw;
+      if (above && !prev) trips++;
+      prev = above;
+      let s = 0, v = 0;
+      for (let i = 0; i < f.n; i++) { s += r.evP[t][i]; v += r.v2bP[t][i]; }
+      evE += s * dt; v2bE += v * dt; solE += r.solar[t] * dt;
+      if (c.pk[t]) pkE += s * dt;
+    }
+    let unmet = 0, sat = 0;
+    for (let i = 0; i < f.n; i++) { const u = Math.max(0, f.cap[i] * f.target[i] - r.eFinal[i]); unmet += u; if (u < 0.05) sat++; }
+    const mean = (flag) => {
+      const v = r.hoursToFull.filter((x, i) => f.fast[i] === flag && !Number.isNaN(x));
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+    };
+    return {
+      peak_kw: peak, peak_pct_of_rating: (100 * peak) / c.rated_kw, peak_pct_of_safe: (100 * peak) / c.safe_kw,
+      hours_over_safe: hOverSafe, hours_over_rating: hOverRated, overload_kwh: overSafe, relay_trip_events: trips,
+      ev_energy_kwh: evE, peak_window_ev_kwh: pkE, unmet_kwh: unmet, evs_satisfied_pct: (100 * sat) / f.n,
+      hours_to_full_fast: mean(true), hours_to_full_flex: mean(false), v2b_kwh: v2bE, solar_kwh: solE,
+      failsafe_hours: r.offline.filter(Boolean).length * dt,
+    };
+  }
+  function runAll(c, sc) {
+    const out = {};
+    for (const s of STRATEGIES) out[s.key] = simulate(c, s.key, sc);
+    return out;
+  }
+
+  const api = { STRATEGIES, DEFAULTS, PRESETS, makeConfig, makeScenario, simulate, runAll, computeMetrics };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.EVEngine = api;
+})(typeof self !== "undefined" ? self : this);
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const E = window.EVEngine, S = E.STRATEGIES;
+  const COLORS = ["var(--s0)", "var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
+  const $ = (id) => document.getElementById(id);
+  const SLIDERS = [
+    { id: "transformer_kva", label: "Transformer rating", min: 200, max: 2000, step: 50, unit: " kVA" },
+    { id: "safe_pct", label: "Safe limit", min: 70, max: 100, step: 1, unit: " % of rating", get: (c) => Math.round(c.safe_frac * 100) },
+    { id: "base_peak_kw", label: "Building peak load, no EVs", min: 100, max: 1500, step: 10, unit: " kW" },
+    { id: "n_evs", label: "Number of EVs", min: 10, max: 200, step: 5, unit: "" },
+    { id: "fast_pct", label: "Drivers choosing fast charging", min: 0, max: 100, step: 5, unit: " %", get: (c) => Math.round(c.fast_share * 100) },
+    { id: "v2b_pct", label: "Car owners opting into V2B", min: 0, max: 100, step: 5, unit: " %", get: (c) => Math.round(c.v2b_share * 100) },
+    { id: "pv_kwp", label: "Solar PV", min: 0, max: 400, step: 10, unit: " kWp" },
+    { id: "battery_kwh", label: "Battery capacity", min: 0, max: 800, step: 10, unit: " kWh" },
+    { id: "battery_kw", label: "Battery power", min: 0, max: 400, step: 10, unit: " kW" },
+    { id: "premium_pct", label: "Fast-charging premium", min: 0, max: 60, step: 5, unit: " %", get: (c) => Math.round(c.fast_premium * 100) },
+  ];
+  let preset = "Apartment complex", seed = 7, vals = {}, inspect = 4, visible = [true, true, true, true, true];
+  let cfg, scn, res, timer;
+
+  // ---------------------------------------------------------------- controls
+  $("preset").innerHTML = Object.keys(E.PRESETS).map((p) => `<option>${p}</option>`).join("");
+  $("sliders").innerHTML = SLIDERS.map((s) => `<div class="ctl"><div class="row"><label for="${s.id}">${s.label}</label><output id="o_${s.id}"></output></div>
+    <input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.step}"></div>`).join("");
+  function loadPreset() {
+    const c = E.makeConfig(preset, { seed });
+    SLIDERS.forEach((s) => { vals[s.id] = s.get ? s.get(c) : c[s.id]; });
+    syncSliders();
+  }
+  function syncSliders() { SLIDERS.forEach((s) => { $(s.id).value = vals[s.id]; $("o_" + s.id).textContent = Number(vals[s.id]).toLocaleString("en-IN") + s.unit; }); }
+  SLIDERS.forEach((s) => $(s.id).addEventListener("input", (e) => {
+    vals[s.id] = Number(e.target.value); $("o_" + s.id).textContent = vals[s.id].toLocaleString("en-IN") + s.unit; schedule();
+  }));
+  $("preset").addEventListener("change", (e) => { preset = e.target.value; loadPreset(); run(); });
+  $("outage").addEventListener("change", run); $("outWin").addEventListener("change", run);
+  $("shuffle").addEventListener("click", () => { seed = seed + 1; run(); });
+  $("reset").addEventListener("click", () => { seed = 7; $("outage").checked = false; loadPreset(); run(); });
+  function schedule() { clearTimeout(timer); timer = setTimeout(run, 140); }
+
+  function readConfig() {
+    const o = { seed, transformer_kva: vals.transformer_kva, safe_frac: vals.safe_pct / 100, base_peak_kw: vals.base_peak_kw,
+      n_evs: vals.n_evs, fast_share: vals.fast_pct / 100, v2b_share: vals.v2b_pct / 100, pv_kwp: vals.pv_kwp,
+      battery_kwh: vals.battery_kwh, battery_kw: vals.battery_kw, fast_premium: vals.premium_pct / 100 };
+    if ($("outage").checked) o.failsafe_window = $("outWin").value.split(",").map(Number);
+    return E.makeConfig(preset, o);
+  }
+
+  // ---------------------------------------------------------------- run + render
+  function run() {
+    const t0 = performance.now();
+    cfg = readConfig(); scn = E.makeScenario(cfg); res = E.runAll(cfg, scn);
+    const ms = Math.round(performance.now() - t0);
+    $("runInfo").textContent = `Simulated 5 strategies x ${cfg.T} time slots x ${cfg.n_evs} EVs in ${ms} ms. Fleet seed ${seed}.`;
+    $("siteLine").textContent = `${preset}: ${Math.round(cfg.transformer_kva)} kVA transformer, rated ${Math.round(cfg.rated_kw)} kW, safe limit ${Math.round(cfg.safe_kw)} kW, ${cfg.n_evs} EVs plugged in across the evening.`;
+    render();
+  }
+  const f0 = (x) => Math.round(x).toLocaleString("en-IN");
+  const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : "n/a");
+  const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : "n/a");
+  const clock = (h) => { const x = ((h % 24) + 24) % 24; return String(Math.floor(x)).padStart(2, "0") + ":" + String(Math.round((x % 1) * 60)).padStart(2, "0"); };
+
+  function render() { renderTabs(); renderKpis(); renderLegend(); drawLoad(); drawInside(); renderDrivers(); renderTable(); }
+
+  function renderTabs() {
+    $("inspectTabs").innerHTML = S.map((s, i) => `<button class="tab" type="button" data-i="${i}" aria-pressed="${i === inspect}"><span class="dot" style="background:${COLORS[i]}"></span>${s.label}</button>`).join("");
+    $("inspectTabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { inspect = Number(b.dataset.i); render(); }));
+    $("inName").textContent = S[inspect].label;
+  }
+  function renderKpis() {
+    const m = res[S[inspect].key].metrics, u = res.uncontrolled.metrics, isBase = inspect === 0;
+    const d = (a, b, fmt, unit, lowerBetter = true) => {
+      if (isBase) return `<span>baseline</span>`;
+      const diff = a - b, cls = Math.abs(diff) < 1e-9 ? "" : (diff < 0) === lowerBetter ? "good" : "bad";
+      return `<b class="${cls}">${diff > 0 ? "+" : diff < 0 ? "−" : ""}${fmt(Math.abs(diff))}${unit}</b> vs uncontrolled`;
+    };
+    const tile = (l, v, dd) => `<div class="kpi"><div class="label-cap">${l}</div><div class="v">${v}</div><div class="d">${dd}</div></div>`;
+    $("kpis").innerHTML =
+      tile("Peak transformer load", `${f0(m.peak_kw)} kW`, `${f0(m.peak_pct_of_rating)}% of rating · ` + d(m.peak_kw, u.peak_kw, f0, " kW")) +
+      tile("Time above safe limit", `${f2(m.hours_over_safe)} h`, d(m.hours_over_safe, u.hours_over_safe, f2, " h")) +
+      tile("Relay trip events", `${m.relay_trip_events}`, d(m.relay_trip_events, u.relay_trip_events, f0, "")) +
+      tile("EVs full before departure", `${f0(m.evs_satisfied_pct)}%`, `${f1(m.unmet_kwh)} kWh short in total`);
+  }
+  function renderLegend() {
+    $("legend").innerHTML = S.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${visible[i]}"><span class="dot" style="background:${COLORS[i]}"></span>${s.label}</button>`).join("");
+    $("legend").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      const i = Number(b.dataset.i); visible[i] = !visible[i]; if (!visible.some(Boolean)) visible[i] = true; renderLegend(); drawLoad();
+    }));
+  }
+
+  // ---------------------------------------------------------------- charts
+  function niceMax(v) { const s = v > 1500 ? 500 : v > 600 ? 200 : v > 250 ? 100 : 50; return Math.ceil(v / s) * s; }
+  function chart(el, spec) {
+    const W = Math.max(300, el.clientWidth || 700), H = W < 520 ? 280 : 340;
+    const m = { l: 46, r: 14, t: 24, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const n = spec.x.length, x0 = spec.x[0], x1 = spec.x[n - 1] + (spec.x[1] - spec.x[0]);
+    const ymax = niceMax(spec.ymax), sx = (v) => m.l + ((v - x0) / (x1 - x0)) * iw, sy = (v) => m.t + ih - (v / ymax) * ih;
+    const step = ymax <= 400 ? 100 : ymax <= 1000 ? 200 : 400;
+    let g = "";
+    for (let y = 0; y <= ymax; y += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${sy(y) + 4}" text-anchor="end">${y}</text>`;
+    g += `<text x="${m.l - 8}" y="10" text-anchor="end" style="font-weight:600">kW</text>`;
+    const tstep = W < 520 ? 6 : 3;
+    for (let h = Math.ceil(x0 / tstep) * tstep; h <= x1; h += tstep) g += `<line x1="${sx(h)}" x2="${sx(h)}" y1="${m.t + ih}" y2="${m.t + ih + 4}" stroke="var(--line2)"/><text x="${sx(h)}" y="${H - 6}" text-anchor="middle">${clock(h)}</text>`;
+    let bands = "";
+    spec.bands.forEach((b) => { bands += `<rect x="${sx(b.a)}" y="${m.t}" width="${Math.max(0, sx(b.b) - sx(b.a))}" height="${ih}" fill="${b.fill}"/><text x="${sx(b.a) + 4}" y="${m.t + 11}" style="font-weight:600">${b.label}</text>`; });
+    let body = "";
+    (spec.areas || []).forEach((a) => {
+      let top = "", bot = "";
+      a.hi.forEach((v, i) => (top += `${i ? "L" : "M"}${sx(spec.x[i])},${sy(v)}`));
+      for (let i = n - 1; i >= 0; i--) bot += `L${sx(spec.x[i])},${sy(a.lo[i])}`;
+      body += `<path d="${top}${bot}Z" fill="${a.fill}" stroke="var(--surface)" stroke-width="1"/>`;
+    });
+    spec.lines.forEach((l) => {
+      let d = ""; l.v.forEach((v, i) => (d += `${i ? "L" : "M"}${sx(spec.x[i])},${sy(v)}`));
+      body += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="${l.w || 2}" stroke-linejoin="round" ${l.dash ? `stroke-dasharray="${l.dash}"` : ""}/>`;
+    });
+    (spec.hlines || []).forEach((h) => { body += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(h.y)}" y2="${sy(h.y)}" stroke="${h.color}" stroke-width="1.4" stroke-dasharray="${h.dash}"/><text x="${W - m.r - 4}" y="${sy(h.y) - 5}" text-anchor="end" style="fill:${h.color};font-weight:600">${h.label}</text>`; });
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}${bands}${body}<line class="cur" y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink2)" stroke-dasharray="3 3" visibility="hidden"/><g class="pts"></g><rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip" hidden></div>`;
+    const svg = el.querySelector("svg"), cur = svg.querySelector(".cur"), pts = svg.querySelector(".pts"), tip = el.querySelector(".tip"), hit = svg.querySelector(".hit");
+    const show = (ev) => {
+      const r = svg.getBoundingClientRect(), px = ((ev.clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * (x1 - x0) / (spec.x[1] - spec.x[0]) - 0.5)));
+      const cx = sx(spec.x[i] + (spec.x[1] - spec.x[0]) / 2);
+      cur.setAttribute("x1", cx); cur.setAttribute("x2", cx); cur.setAttribute("visibility", "visible");
+      pts.innerHTML = spec.lines.map((l) => `<circle cx="${cx}" cy="${sy(l.v[i])}" r="4" fill="${l.color}" stroke="var(--surface)" stroke-width="2"/>`).join("");
+      tip.hidden = false;
+      tip.innerHTML = `<div class="t">${clock(spec.x[i])}</div>` + spec.rows(i).map((r) => `<div class="r"><span>${r.color ? `<span class="dot" style="background:${r.color}"></span>` : ""}${r.name}</span><b>${r.val}</b></div>`).join("");
+      const tw = tip.offsetWidth, left = (cx / W) * el.clientWidth;
+      tip.style.left = Math.max(0, Math.min(el.clientWidth - tw, left + 12 > el.clientWidth - tw ? left - tw - 12 : left + 12)) + "px"; tip.style.top = "8px";
+    };
+    const hide = () => { cur.setAttribute("visibility", "hidden"); pts.innerHTML = ""; tip.hidden = true; };
+    hit.addEventListener("pointermove", show); hit.addEventListener("pointerdown", show); hit.addEventListener("pointerleave", hide);
+  }
+  function peakBand() { return { a: cfg.peak_start, b: cfg.peak_end, fill: "var(--band-peak)", label: "6 to 10 PM" }; }
+  function outageBands() { return cfg.failsafe_window ? [{ a: cfg.failsafe_window[0] + (cfg.failsafe_window[0] < 12 ? 24 : 0), b: cfg.failsafe_window[1] + (cfg.failsafe_window[0] < 12 ? 24 : 0), fill: "var(--band-out)", label: "" }] : []; }
+
+  function drawLoad() {
+    const idx = S.map((_, i) => i).filter((i) => visible[i]);
+    const ymax = Math.max(cfg.rated_kw * 1.08, ...idx.map((i) => Math.max(...res[S[i].key].grid)));
+    chart($("chartLoad"), {
+      x: cfg.hours, ymax, bands: [peakBand(), ...outageBands()],
+      hlines: [{ y: cfg.rated_kw, color: "var(--bad)", dash: "6 4", label: "transformer rating" }, { y: cfg.safe_kw, color: "var(--ink2)", dash: "2 4", label: "safe limit" }],
+      lines: idx.map((i) => ({ v: res[S[i].key].grid, color: COLORS[i], w: i === 0 ? 1.6 : 2.2 })),
+      rows: (k) => idx.map((i) => ({ name: S[i].label, color: COLORS[i], val: f0(res[S[i].key].grid[k]) + " kW" })),
+    });
+  }
+  function drawInside() {
+    const r = res[S[inspect].key], T = cfg.T, n = r.fleet.n;
+    const bld = r.base.map((b, t) => Math.max(0, b - r.solar[t]));
+    const ev = new Array(T), sup = new Array(T);
+    for (let t = 0; t < T; t++) { let s = 0, v = 0; for (let i = 0; i < n; i++) { s += r.evP[t][i]; v += r.v2bP[t][i]; } ev[t] = s; sup[t] = r.battDis[t] + v; }
+    const top = bld.map((b, t) => b + ev[t]);
+    chart($("chartIn"), {
+      x: cfg.hours, ymax: Math.max(cfg.rated_kw * 1.08, ...top), bands: [peakBand(), ...outageBands()],
+      hlines: [{ y: cfg.safe_kw, color: "var(--ink2)", dash: "2 4", label: "safe limit" }],
+      areas: [{ lo: bld.map(() => 0), hi: bld, fill: "var(--building)" }, { lo: bld, hi: top, fill: COLORS[inspect] }],
+      lines: [{ v: r.grid, color: "var(--ink)", w: 2, dash: "" }, { v: sup, color: "var(--ink2)", w: 2, dash: "5 3" }],
+      rows: (k) => [{ name: "Building load minus solar", color: "var(--building)", val: f0(bld[k]) + " kW" }, { name: "EV charging", color: COLORS[inspect], val: f0(ev[k]) + " kW" },
+        { name: "Battery + V2B supply", color: "var(--ink2)", val: f0(sup[k]) + " kW" }, { name: "Net transformer load", color: "var(--ink)", val: f0(r.grid[k]) + " kW" }],
+    });
+  }
+  function renderDrivers() {
+    const f = res.uncontrolled.fleet, mk = (r, flag) => {
+      let kwh = 0, bill = 0, cnt = 0;
+      for (let i = 0; i < f.n; i++) if (f.fast[i] === flag) { let e = 0; for (let t = 0; t < cfg.T; t++) e += r.evP[t][i] * cfg.dt_h; kwh += e; bill += r.billNet[i]; cnt++; }
+      return { price: kwh > 0 ? bill / kwh : NaN, hrs: flag ? r.metrics.hours_to_full_fast : r.metrics.hours_to_full_flex, cnt };
+    };
+    const r = res[S[inspect].key], u = res.uncontrolled;
+    const box = (title, flag) => {
+      const a = mk(r, flag), b = mk(u, flag);
+      return `<div><div class="label-cap">${title} (${a.cnt} drivers)</div>
+        <table style="min-width:0;margin-top:4px"><tr><th></th><th>${S[inspect].label.split(":")[0]}</th><th>Uncontrolled</th></tr>
+        <tr><td>Net price, INR/kWh</td><td>${f2(a.price)}</td><td>${f2(b.price)}</td></tr>
+        <tr><td>Hours to full charge</td><td>${f2(a.hrs)}</td><td>${f2(b.hrs)}</td></tr></table></div>`;
+    };
+    $("driverBox").innerHTML = box("Fast-tier drivers", true) + box("Flexible drivers", false);
+  }
+  function renderTable() {
+    const heads = ["Strategy", "Peak kW", "% of rating", "Hours above safe", "Relay trips", "EV kWh 6 to 10 PM", "kWh short", "Fast: h to full", "Flex: h to full", "V2B kWh"];
+    let h = `<tr>${heads.map((x) => `<th>${x}</th>`).join("")}</tr>`;
+    S.forEach((s, i) => {
+      const m = res[s.key].metrics, over = m.hours_over_safe > 0;
+      h += `<tr class="${i === inspect ? "sel" : ""}"><td><span class="dot" style="background:${COLORS[i]}"></span>${s.label}</td><td>${f0(m.peak_kw)}</td>
+        <td class="${m.peak_pct_of_rating > 100 ? "bad" : ""}">${f0(m.peak_pct_of_rating)}%</td><td class="${over ? "bad" : ""}">${f2(m.hours_over_safe)}</td>
+        <td class="${m.relay_trip_events ? "bad" : ""}">${m.relay_trip_events}</td><td>${f0(m.peak_window_ev_kwh)}</td><td>${f1(m.unmet_kwh)}</td>
+        <td>${f2(m.hours_to_full_fast)}</td><td>${f2(m.hours_to_full_flex)}</td><td>${f0(m.v2b_kwh)}</td></tr>`;
+    });
+    $("tbl").innerHTML = h;
+  }
+
+  let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { if (res) { drawLoad(); drawInside(); } }, 120); }).observe(document.querySelector("main"));
+  loadPreset(); run();
+  window.__demo = { run, get res() { return res; }, get cfg() { return cfg; } };
+})();
+</script>
+
+</body></html>

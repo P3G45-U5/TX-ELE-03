@@ -1,0 +1,8 @@
+numpy>=1.26
+pandas>=2.0
+scipy>=1.11
+plotly>=5.18
+streamlit>=1.33
+matplotlib>=3.8     # only for run_demo.py
+pytest>=8.0         # only for tests
+# cvxpy>=1.4        # optional: the LP in ev_coord/controller.py maps 1:1 to CVXPY
